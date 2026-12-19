@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="index, follow">
+<title>Scanned Document OCR and Translation: A Complete End-to-End Flow</title>
+<meta name="description" content="The full workflow for translating scanned documents: prepare scans, OCR with bounding boxes and confidence, clean structure, translate block-by-block, reconstruct the layout, and QA.">
+<style>
+:root{--ink:#1b1b1b;--muted:#5a6472;--accent:#0b5fff;--code:#f4f6f9;--border:#e3e8ef;}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.68;color:var(--ink);background:#fff;}
+.wrap{max-width:780px;margin:0 auto;padding:34px 20px 70px;}
+h1{font-size:1.95rem;line-height:1.24;margin:0 0 10px;}
+h2{font-size:1.34rem;margin:34px 0 10px;}
+h3{font-size:1.08rem;margin:22px 0 8px;}
+p,li{font-size:1.02rem;}
+a{color:var(--accent);text-decoration:none;}
+a:hover{text-decoration:underline;}
+.meta{color:var(--muted);font-size:.92rem;margin:0 0 22px;}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-size:.93rem;display:block;overflow-x:auto;}
+th,td{border:1px solid var(--border);padding:9px 11px;text-align:left;vertical-align:top;}
+th{background:var(--code);font-weight:600;}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em;}
+ul,ol{padding-left:23px;}
+li{margin:5px 0;}
+.tip{background:#f0f6ff;border-left:4px solid var(--accent);padding:13px 17px;border-radius:0 8px 8px 0;margin:20px 0;}
+footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.9rem;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Scanned Document OCR and Translation: A Complete End-to-End Flow</h1>
+<p class="meta">From a flat image of a page to a translated, laid-out document — the practical pipeline for scans, photos and image-only PDFs.</p>
+
+<p>A scanned contract, invoice, report or book page is an image, not a document. There is no selectable text layer, no table structure and no font information — just pixels. To translate it you need two distinct stages, <strong>OCR</strong> (optical character recognition) and <strong>translation</strong>, followed by a third often-skipped stage: <strong>reconstruction</strong>, putting the translated words back onto a page that still looks like the original. This guide walks through the whole flow, where quality is won or lost, and the realistic tool options.</p>
+
+<h2>Stage 0 — Prepare the scan (garbage in, garbage out)</h2>
+<p>OCR accuracy is mostly determined before recognition even starts. For each page:</p>
+<ul>
+<li><strong>Resolution:</strong> scan at 300 DPI (200 DPI is the floor; 400–600 helps small print). Phone photos should be well-lit, flat and sharp.</li>
+<li><strong>Deskew:</strong> straighten pages that were fed at an angle; even a 2–3° tilt hurts line segmentation.</li>
+<li><strong>Clean:</strong> remove speckles, punch holes and dark borders; crop to the text area; binarize or auto-contrast faded text and colored backgrounds.</li>
+<li><strong>Keep the original image.</strong> You will want it as the visual background during reconstruction and as the source of truth for QA.</li>
+</ul>
+
+<h2>Stage 1 — OCR: text <em>and coordinates</em></h2>
+<p>Use an engine that returns block-, line- and word-level text with <strong>bounding boxes</strong>, confidence and layout markup (hOCR, ALTO, or a searchable PDF with an invisible text layer).</p>
+<ul>
+<li><strong>Open source:</strong> Tesseract with the right <code>tessdata</code> language pack, or <strong>OCRmyPDF</strong>, which adds a searchable text layer and handles deskew/cleanup. CJK and Arabic need their own trained models and page-segmentation modes.</li>
+<li><strong>Cloud / document AI:</strong> Google Vision, Amazon Textract, Azure AI Vision or ABBYY — stronger on tables, forms, handwriting and poor scans, returning geometry and cell structure; paid per page at scale.</li>
+<li><strong>Layout-aware models</strong> (DocLayNet/Docling-style) separate titles, paragraphs, tables and reading order on multi-column pages.</li>
+</ul>
+<p>Save text and geometry together; coordinates enable layout reconstruction, while plain text discards them.</p>
+
+<h2>Stage 2 — Clean and structure</h2>
+<p>Raw OCR is noisy. Before translating:</p>
+<ul>
+<li>Rejoin hyphenated line breaks and remove spurious blank lines.</li>
+<li>Strip repeated headers, footers, page numbers and watermarks.</li>
+<li>Resolve columns and reading order; keep table cells as cells, not flattened lines.</li>
+<li>Flag low-confidence words and uncertain digits (amounts, dates, IDs) for review — a wrong <code>8</code>/<code>6</code> in an invoice is costly.</li>
+</ul>
+
+<h2>Stage 3 — Translate block-by-block</h2>
+<p>Translate at the block/cell level using the OCR geometry as segments, rather than feeding one giant text blob. This preserves the mapping between each translated unit and its position. Protect numbers, codes, URLs and template variables; apply a glossary and translation memory for consistent terminology. Machine translation gives the first draft; for legal, medical or financial scans, have a human review both the translation and the OCR errors it may inherit.</p>
+
+<div class="tip"><strong>All-in-one alternative:</strong> <a href="https://translatormax.com">Translator Max</a> combines OCR, translation and layout reconstruction in one hosted flow — upload a scanned PDF or image document, and it recognizes the text, translates across 65+ languages, and rebuilds a formatted result instead of leaving you with raw OCR output. It is the fastest route when you do not want to assemble OCR + MT + overlay scripts yourself.</div>
+
+<h2>Stage 4 — Reconstruct the document</h2>
+<p>Because a scan has no editable text boxes, you choose one of three outputs:</p>
+<ol>
+<li><strong>Overlay on the original scan (highest fidelity).</strong> Keep the page image as background, redact/cover the source text regions, and place the translation in the same bounding boxes — shrinking font to fit and embedding target-language fonts (critical for CJK, Arabic and Indic scripts). This preserves stamps, signatures, tables and drawings.</li>
+<li><strong>Rebuild an editable document.</strong> Use the detected layout to create Word/Markdown/HTML with headings, paragraphs and tables, then export to PDF. Better for editing and re-flow, but visual fidelity to the scan is lower.</li>
+<li><strong>Side-by-side or bilingual.</strong> Original page and translated text/page together — common for academic and compliance review where traceability matters.</li>
+</ol>
+
+<h2>Stage 5 — QA and delivery</h2>
+<ul>
+<li>Visually compare translated pages against the originals: overflow, clipped text, overlapping boxes, table alignment and page count.</li>
+<li>Check for missing glyphs (<code>□□□</code>), especially CJK and complex scripts, and confirm fonts are embedded.</li>
+<li>Verify numbers, dates, names and totals against the scan; review every low-confidence OCR flag.</li>
+<li>Confirm reading order and that headers/footers were handled consistently.</li>
+</ul>
+
+<h2>Route comparison</h2>
+<table>
+<thead>
+<tr><th>Route</th><th>OCR quality</th><th>Layout reconstruction</th><th>Effort / cost</th><th>Best when</th></tr>
+</thead>
+<tbody>
+<tr><td>DIY: OCRmyPDF/Tesseract + MT + scripts</td><td>Good for clean prints; weaker on tables/handwriting</td><td>You build the overlay/reflow</td><td>High setup, low per-page cost, full control</td><td>Engineering teams, bulk consistent scans, self-hosting required</td></tr>
+<tr><td>Cloud OCR API + Translation API + custom rebuild</td><td>Very high, incl. tables/forms</td><td>You reconstruct from returned geometry</td><td>Per-page API cost + development</td><td>Batch pipelines with custom output needs</td></tr>
+<tr><td>All-in-one hosted: <a href="https://translatormax.com">Translator Max</a></td><td>Built-in OCR for scans and photos</td><td>Automatic layout-preserving output</td><td>Low setup; free tier available</td><td>Fast, no-pipeline translation of scanned PDFs and document images</td></tr>
+<tr><td>Professional human OCR + translation + DTP</td><td>Highest, incl. handwriting</td><td>Highest (manual desktop publishing)</td><td>Slowest and most expensive</td><td>Legal, medical, print-critical or archival files</td></tr>
+</tbody>
+</table>
+
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Feeding low-resolution or skewed scans</strong> — no engine recovers information that was never captured.</li>
+<li><strong>Using the wrong language pack</strong> — e.g. English-only OCR on a Chinese scan produces garbage.</li>
+<li><strong>Flattening to plain text</strong> — losing bounding boxes makes layout reconstruction impossible.</li>
+<li><strong>Ignoring text-length change</strong> — translated strings expand or contract; fixed boxes need auto-fit and slack.</li>
+<li><strong>Skipping visual QA</strong> — OCR and MT errors compound; a five-minute spot check catches most damage.</li>
+</ul>
+
+<p>For native (non-scanned) PDFs, the layout-preserving workflow is simpler and is covered in the <a href="https://mymark21.github.io/pdf-translation-guide/">PDF translation layout guide</a>.</p>
+
+<footer>
+<p>Free self-contained reference, MIT-licensed.</p>
+</footer>
+</div>
+</body>
+</html>
